@@ -1,0 +1,657 @@
+====================================================================
+
+CHULETA DJANGO: CRUD + VALIDACIONES + BÚSQUEDA AVANZADA + TEMPLATES
+
+====================================================================
+
+
+
+--------------------------------------------------------------------
+
+1. COMANDOS BÁSICOS DE TERMINAL
+
+--------------------------------------------------------------------
+
+python manage.py makemigrations
+
+python manage.py migrate
+
+python manage.py createsuperuser
+
+python manage.py runserver
+
+
+
+--------------------------------------------------------------------
+
+2. MODELS.PY (Modelo propio + relaciones + validaciones básicas)
+
+--------------------------------------------------------------------
+
+from django.db import models
+
+from django.core.validators import MinValueValidator, MaxValueValidator
+
+
+
+class Promocion(models.Model):
+
+    # Ejemplo de campos habituales (adaptar según enunciado)
+
+    codigo = models.CharField(max_length=20, unique=True)
+
+    descripcion = models.CharField(max_length=150)
+
+    descuento = models.DecimalField(
+
+        max_digits=5, decimal_places=2,
+
+        validators=[MinValueValidator(0), MaxValueValidator(100)]
+
+    )
+
+    fecha_inicio = models.DateField()
+
+    fecha_fin = models.DateField()
+
+    activa = models.BooleanField(default=True)
+
+
+
+    # Relación 1:N (si un producto tiene una promoción)
+
+    # producto = models.ForeignKey(Producto, on_delete=models.CASCADE, related_name='promociones')
+
+
+
+    # Relación N:M (si aplica a varios productos)
+
+    # productos = models.ManyToManyField(Producto, blank=True, related_name='promociones')
+
+
+
+    def __str__(self):
+
+        return f"{self.codigo} - {self.descuento}%"
+
+
+
+# Ejemplo de tabla intermedia explícita (Producto + Promocion aplicada)
+
+class PromocionAplicada(models.Model):
+
+    producto = models.ForeignKey('Producto', on_delete=models.CASCADE, related_name='promociones_aplicadas')
+
+    promocion = models.ForeignKey(Promocion, on_delete=models.CASCADE, related_name='aplicaciones')
+
+    fecha_aplicacion = models.DateField()
+
+    activa = models.BooleanField(default=True)
+
+
+
+    def __str__(self):
+
+        return f"{self.producto} -> {self.promocion}"
+
+
+
+--------------------------------------------------------------------
+
+3. FORMS.PY (ModelForm CRUD + Validaciones + Form Búsqueda Avanzada)
+
+--------------------------------------------------------------------
+
+from django import forms
+
+from .models import Promocion, PromocionAplicada
+
+
+
+# A) FORMULARIO CRUD (Crear y Editar)
+
+class PromocionForm(forms.ModelForm):
+
+    class Meta:
+
+        model = Promocion
+
+        fields = ['codigo', 'descripcion', 'descuento', 'fecha_inicio', 'fecha_fin', 'activa']
+
+        widgets = {
+
+            'descripcion': forms.Textarea(attrs={'rows': 2, 'maxlength': 150}),
+
+            'fecha_inicio': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}),
+
+            'fecha_fin': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}),
+
+        }
+
+
+
+    # Validación de un campo concreto
+
+    def clean_descripcion(self):
+
+        desc = self.cleaned_data.get('descripcion', '').strip()
+
+        if len(desc) > 150:
+
+            raise forms.ValidationError("La descripción no puede superar los 150 caracteres.")
+
+        return desc
+
+
+
+    # Validación cruzada entre varios campos (ej. fechas y descuento)
+
+    def clean(self):
+
+        cleaned_data = super().clean()
+
+        inicio = cleaned_data.get('fecha_inicio')
+
+        fin = cleaned_data.get('fecha_fin')
+
+        descuento = cleaned_data.get('descuento')
+
+        activa = cleaned_data.get('activa')
+
+
+
+        if inicio and fin and fin < inicio:
+
+            self.add_error('fecha_fin', "La fecha de fin no puede ser anterior a la de inicio.")
+
+
+
+        if activa and descuento is not None and descuento <= 0:
+
+            self.add_error('descuento', "Una promoción activa debe tener un descuento mayor que 0.")
+
+
+
+        return cleaned_data
+
+
+
+
+
+# B) FORMULARIO CRUD PARA MODELO RELACIONADO (Producto + Promoción aplicada)
+
+class PromocionAplicadaForm(forms.ModelForm):
+
+    class Meta:
+
+        model = PromocionAplicada
+
+        fields = ['producto', 'promocion', 'fecha_aplicacion', 'activa']
+
+        widgets = {
+
+            'fecha_aplicacion': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}),
+
+        }
+
+
+
+    def clean(self):
+
+        cleaned_data = super().clean()
+
+        promo = cleaned_data.get('promocion')
+
+        fecha = cleaned_data.get('fecha_aplicacion')
+
+
+
+        # Comprobar que la fecha elegida esté dentro del rango de la promoción
+
+        if promo and fecha:
+
+            if fecha < promo.fecha_inicio or fecha > promo.fecha_fin:
+
+                self.add_error(
+
+                    'fecha_aplicacion',
+
+                    f"La fecha debe estar entre {promo.fecha_inicio} y {promo.fecha_fin}."
+
+                )
+
+            if not promo.activa:
+
+                self.add_error('promocion', "No se puede aplicar una promoción inactiva.")
+
+
+
+        return cleaned_data
+
+
+
+
+
+# C) FORMULARIO DE BÚSQUEDA AVANZADA (Siempre forms.Form y required=False)
+
+class BusquedaAvanzadaForm(forms.Form):
+
+    texto = forms.CharField(required=False, label="Texto (código o descripción)")
+
+    fecha_desde = forms.DateField(
+
+        required=False, label="Desde",
+
+        widget=forms.DateInput(attrs={'type': 'date'})
+
+    )
+
+    fecha_hasta = forms.DateField(
+
+        required=False, label="Hasta",
+
+        widget=forms.DateInput(attrs={'type': 'date'})
+
+    )
+
+    descuento_min = forms.DecimalField(required=False, min_value=0, label="Descuento mínimo (%)")
+
+    solo_activas = forms.BooleanField(required=False, label="Solo activas")
+
+
+
+--------------------------------------------------------------------
+
+4. VIEWS.PY (Listar, Crear, Editar, Eliminar y Búsqueda Avanzada)
+
+--------------------------------------------------------------------
+
+from django.shortcuts import render, redirect, get_object_or_404
+
+from django.contrib import messages
+
+from django.db.models import Q
+
+from .models import Promocion, PromocionAplicada
+
+from .forms import PromocionForm, PromocionAplicadaForm, BusquedaAvanzadaForm
+
+
+
+# LEER (Listar)
+
+def lista_promociones(request):
+
+    promociones = Promocion.objects.all().order_by('-fecha_inicio')
+
+    return render(request, 'app/lista_promociones.html', {'promociones': promociones})
+
+
+
+# CREAR
+
+def crear_promocion(request):
+
+    if request.method == 'POST':
+
+        form = PromocionForm(request.POST)
+
+        if form.is_valid():
+
+            form.save()
+
+            messages.success(request, "Promoción creada correctamente.")
+
+            return redirect('lista_promociones')
+
+    else:
+
+        form = PromocionForm()
+
+    return render(request, 'app/form_promocion.html', {'form': form, 'accion': 'Crear'})
+
+
+
+# EDITAR / ACTUALIZAR
+
+def editar_promocion(request, pk):
+
+    promocion = get_object_or_404(Promocion, pk=pk)
+
+    if request.method == 'POST':
+
+        form = PromocionForm(request.POST, instance=promocion)
+
+        if form.is_valid():
+
+            form.save()
+
+            messages.success(request, "Promoción actualizada correctamente.")
+
+            return redirect('lista_promociones')
+
+    else:
+
+        form = PromocionForm(instance=promocion)
+
+    return render(request, 'app/form_promocion.html', {'form': form, 'accion': 'Editar'})
+
+
+
+# ELIMINAR (Siempre POST por seguridad)
+
+def eliminar_promocion(request, pk):
+
+    promocion = get_object_or_404(Promocion, pk=pk)
+
+    if request.method == 'POST':
+
+        promocion.delete()
+
+        messages.success(request, "Promoción eliminada.")
+
+        return redirect('lista_promociones')
+
+    return render(request, 'app/confirmar_eliminar.html', {'objeto': promocion})
+
+
+
+# BÚSQUEDA AVANZADA (Por texto, rango de fechas, descuento y activa)
+
+def buscar_promociones(request):
+
+    form = BusquedaAvanzadaForm(request.GET or None)
+
+    resultados = Promocion.objects.all()
+
+
+
+    if form.is_valid():
+
+        texto = form.cleaned_data.get('texto')
+
+        fecha_desde = form.cleaned_data.get('fecha_desde')
+
+        fecha_hasta = form.cleaned_data.get('fecha_hasta')
+
+        descuento_min = form.cleaned_data.get('descuento_min')
+
+        solo_activas = form.cleaned_data.get('solo_activas')
+
+
+
+        if texto:
+
+            resultados = resultados.filter(
+
+                Q(codigo__icontains=texto) | Q(descripcion__icontains=texto)
+
+            )
+
+        if fecha_desde:
+
+            resultados = resultados.filter(fecha_inicio__gte=fecha_desde)
+
+        if fecha_hasta:
+
+            resultados = resultados.filter(fecha_fin__lte=fecha_hasta)
+
+        if descuento_min is not None:
+
+            resultados = resultados.filter(descuento__gte=descuento_min)
+
+        if solo_activas:
+
+            resultados = resultados.filter(activa=True)
+
+
+
+    return render(request, 'app/buscar_promociones.html', {
+
+        'form': form,
+
+        'resultados': resultados,
+
+    })
+
+
+
+--------------------------------------------------------------------
+
+5. URLS.PY
+
+--------------------------------------------------------------------
+
+from django.urls import path
+
+from . import views
+
+
+
+urlpatterns = [
+
+    path('promociones/', views.lista_promociones, name='lista_promociones'),
+
+    path('promociones/crear/', views.crear_promocion, name='crear_promocion'),
+
+    path('promociones/<int:pk>/editar/', views.editar_promocion, name='editar_promocion'),
+
+    path('promociones/<int:pk>/eliminar/', views.eliminar_promocion, name='eliminar_promocion'),
+
+    path('promociones/buscar/', views.buscar_promociones, name='buscar_promociones'),
+
+]
+
+
+
+--------------------------------------------------------------------
+
+6. TEMPLATES (Herencia, Cabecera, Pie, Formularios y Botones/URLs)
+
+--------------------------------------------------------------------
+
+
+
+--- templates/base.html ---
+
+<!DOCTYPE html>
+
+<html lang="es">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <title>{% block title %}FocoQuest{% endblock %}</title>
+
+</head>
+
+<body>
+
+    {% include 'cabecera.html' %}
+
+
+
+    {% if messages %}
+
+        <ul>
+
+            {% for message in messages %}
+
+                <li>{{ message }}</li>
+
+            {% endfor %}
+
+        </ul>
+
+    {% endif %}
+
+
+
+    <main>
+
+        {% block contenido %}{% endblock %}
+
+    </main>
+
+
+
+    {% include 'pie.html' %}
+
+</body>
+
+</html>
+
+
+
+--- templates/cabecera.html (URLs del CRUD) ---
+
+<header>
+
+    <nav>
+
+        <a href="{% url 'lista_promociones' %}">Listado (Leer)</a> |
+
+        <a href="{% url 'crear_promocion' %}">Nueva Promoción (Crear)</a> |
+
+        <a href="{% url 'buscar_promociones' %}">Búsqueda Avanzada</a>
+
+    </nav>
+
+</header>
+
+
+
+--- templates/pie.html ---
+
+<footer>
+
+    <p>Proyecto Django · {% now "d/m/Y" %}</p>
+
+</footer>
+
+
+
+--- templates/app/lista_promociones.html (Leer + botones/URLs Editar y Eliminar) ---
+
+{% extends 'base.html' %}
+
+{% block title %}Promociones{% endblock %}
+
+
+
+{% block contenido %}
+
+<h1>Listado de Promociones</h1>
+
+<a href="{% url 'crear_promocion' %}"><button type="button">+ Crear Promoción</button></a>
+
+
+
+{% for p in promociones %}
+
+    <div>
+
+        <h3>{{ p.codigo }} ({{ p.descuento }}%)</h3>
+
+        <p>{{ p.descripcion }}</p>
+
+        <p>Vigencia: {{ p.fecha_inicio|date:"d/m/Y" }} - {{ p.fecha_fin|date:"d/m/Y" }} | Activa: {{ p.activa|yesno:"Sí,No" }}</p>
+
+
+
+        <!-- Enlace/botón Editar -->
+
+        <a href="{% url 'editar_promocion' p.pk %}"><button type="button">Editar</button></a>
+
+
+
+        <!-- Botón Eliminar por POST directo (o enlace a confirmar_eliminar) -->
+
+        <form action="{% url 'eliminar_promocion' p.pk %}" method="post" style="display:inline;">
+
+            {% csrf_token %}
+
+            <button type="submit" onclick="return confirm('¿Seguro que quieres eliminar?');">Eliminar</button>
+
+        </form>
+
+    </div>
+
+{% empty %}
+
+    <p>No hay promociones registradas.</p>
+
+{% endfor %}
+
+{% endblock %}
+
+
+
+--- templates/app/form_promocion.html (Sirve para CREAR y EDITAR) ---
+
+{% extends 'base.html' %}
+
+{% block title %}{{ accion }} Promoción{% endblock %}
+
+
+
+{% block contenido %}
+
+<h1>{{ accion }} Promoción</h1>
+
+<form method="post">
+
+    {% csrf_token %}
+
+    {{ form.non_field_errors }}
+
+    {{ form.as_p }}
+
+    <button type="submit">Guardar</button>
+
+    <a href="{% url 'lista_promociones' %}">Cancelar</a>
+
+</form>
+
+{% endblock %}
+
+
+
+--- templates/app/buscar_promociones.html (Búsqueda Avanzada por GET) ---
+
+{% extends 'base.html' %}
+
+{% block title %}Búsqueda Avanzada{% endblock %}
+
+
+
+{% block contenido %}
+
+<h1>Búsqueda Avanzada</h1>
+
+<form method="get">
+
+    {{ form.as_p }}
+
+    <button type="submit">Buscar</button>
+
+    <a href="{% url 'buscar_promociones' %}">Limpiar</a>
+
+</form>
+
+
+
+<hr>
+
+{% for p in resultados %}
+
+    <p><strong>{{ p.codigo }}</strong> - {{ p.descripcion }} ({{ p.descuento }}%) [{{ p.fecha_inicio|date:"d/m/Y" }} a {{ p.fecha_fin|date:"d/m/Y" }}]</p>
+
+{% empty %}
+
+    <p>No se encontraron resultados con esos filtros.</p>
+
+{% endfor %}
+
+{% endblock %}
