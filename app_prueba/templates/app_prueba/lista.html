@@ -1,0 +1,28 @@
+{% extends 'app_prueba/base.html' %}
+
+{% block content %}
+<h2>Búsqueda Avanzada</h2>
+<form method="get">
+    {{ form.as_p }}
+    <button type="submit">Filtrar</button>
+    <a href="{% url 'lista_registros' %}">Limpiar</a>
+</form>
+
+<hr>
+
+<h2>Mis Registros</h2>
+<ul>
+    {% for r in registros %}
+    <li>
+        <strong>{{ r.nombre }}</strong> ({{ r.get_categoria_display }}) - Puntos: {{ r.puntuacion }} |
+        Inicio: {{ r.fecha_inicio }} | Fin: {{ r.fecha_fin }} |
+        {% if r.completado %}Completado{% else %}Pendiente{% endif %}
+        —
+        <a href="{% url 'editar_registro' r.id %}">[Editar]</a>
+        <a href="{% url 'eliminar_registro' r.id %}">[Eliminar]</a>
+    </li>
+    {% empty %}
+    <li>No hay registros que mostrar.</li>
+    {% endfor %}
+</ul>
+{% endblock %}

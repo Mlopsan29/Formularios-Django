@@ -1,0 +1,197 @@
+====================================================================
+
+CHULETA DEFINITIVA EXAMEN DJANGO (MODELFORMS + CRUD + FILTROS)
+
+====================================================================
+
+
+
+--------------------------------------------------------------------
+
+1. ARRANQUE EN EL EXAMEN (TRAS HACER GIT CLONE DEL REPO VACÍO)
+
+--------------------------------------------------------------------
+
+Abre la terminal dentro de la carpeta clonada y ejecuta en orden:
+
+
+
+# 1. Crear y activar el entorno virtual
+
+python3 -m venv myvenv
+
+source myvenv/bin/activate          # (En Windows: myvenv\Scripts\activate)
+
+
+
+# 2. Instalar librerías
+
+pip install -r requirements.txt
+
+
+
+# 3. Aplicar migraciones base (crea tablas de usuarios y sesiones)
+
+python manage.py migrate
+
+
+
+# 4. Cargar usuarios de prueba (si dejaste un fixture de usuarios)
+
+python manage.py loaddata usuarios.json
+
+
+
+# (Si NO tienes fixture de usuarios, créalos a mano en 10 segundos):
+
+python manage.py createsuperuser    # Ej: admin / admin1234
+
+
+
+# 5. Arrancar el servidor para comprobar que todo va bien
+
+python manage.py runserver
+
+
+
+--------------------------------------------------------------------
+
+2. ORDEN DE ATAQUE DURANTE EL EXAMEN (NO TE SALTES PASOS)
+
+--------------------------------------------------------------------
+
+PASO A: MODELOS (models.py) -> 10 mins
+
+- Lee el enunciado y apunta qué campos pide, sus tipos y restricciones.
+
+- Añade siempre: usuario = models.ForeignKey(User, on_delete=models.CASCADE)
+
+- Registra el modelo en admin.py -> admin.site.register(TuModelo)
+
+- Lanza migraciones:
+
+  python manage.py makemigrations
+
+  python manage.py migrate
+
+- Entra a /admin y mete 3 o 4 datos de prueba (con 2 usuarios distintos).
+
+
+
+PASO B: PLANTILLA BASE Y RUTAS (base.html + urls.py) -> 10 mins
+
+- En base.html: cabecera con enlaces (<a href="{% url '...' %}">) y pie.
+
+- Todas las demás plantillas llevan arriba: {% extends 'tu_app/base.html' %}
+
+- Define las 4 rutas en tu_app/urls.py: listar, crear, editar/<int:id>/, eliminar/<int:id>/
+
+
+
+PASO C: FORMULARIO CREAR (forms.py + views.py) -> 15 mins
+
+- Crea tu ModelForm en forms.py (excluyendo el campo 'usuario').
+
+- Si piden validar fechas (ej: fecha_inicio < fecha_fin), usa def clean(self).
+
+- En la vista crear: usa commit=False para asignar objeto.usuario = request.user.
+
+- Prueba a crear un registro desde la web (no desde el admin).
+
+
+
+PASO D: LISTADO + BÚSQUEDA AVANZADA (forms.py + views.py + lista.html) -> 20 mins
+
+- En la vista listar, filtra SIEMPRE primero por usuario:
+
+  objetos = TuModelo.objects.filter(usuario=request.user)
+
+- Crea BusquedaForm(forms.Form) con required=False en TODOS los campos.
+
+- En lista.html, el buscador va con <form method="get"> (SIN csrf_token).
+
+- Debajo del buscador, pinta el bucle {% for x in objetos %} con sus botones.
+
+
+
+PASO E: EDITAR Y ELIMINAR + SEGURIDAD -> 10 mins
+
+- En ambas vistas usa SIEMPRE:
+
+  obj = get_object_or_404(TuModelo, id=id, usuario=request.user)
+
+- En editar, pasa instance=obj al ModelForm (en GET y en POST).
+
+- En eliminar, confirma con un <form method="post"> y haz obj.delete().
+
+
+
+--------------------------------------------------------------------
+
+3. QUÉ MIRAR Y COPIAR DE TU REPO COMPLETO (CHULETA DE CÓDIGO)
+
+--------------------------------------------------------------------
+
+Cuando estés en el examen, abre estos archivos de tu Repo Completo:
+
+
+
+1) De models.py -> Mira cómo se escriben los validadores y opciones:
+
+   - Único: unique=True
+
+   - Desplegable: choices=OPCIONES
+
+   - Rango numérico: validators=[MinValueValidator(1), MaxValueValidator(5)]
+
+   - Fechas: models.DateField()
+
+
+
+2) De forms.py -> Copia la estructura de:
+
+   - Widgets de calendario: 'fecha': forms.DateInput(attrs={'type': 'date'})
+
+   - Validación de 2 campos (def clean(self)):
+
+     if inicio and fin and inicio >= fin:
+
+         raise forms.ValidationError("Mensaje de error")
+
+
+
+3) De views.py -> Copia la sintaxis exacta de los filtros GET:
+
+   - Texto contenido (sin importar mayúsculas): .filter(campo__icontains=texto)
+
+   - Fecha desde (>=): .filter(fecha__gte=desde)
+
+   - Fecha hasta (<=): .filter(fecha__lte=hasta)
+
+   - Booleano falso: .filter(completado=False)
+
+
+
+4) De templates/ -> Copia el bloque del formulario:
+
+   - Para Crear/Editar/Borrar:
+
+     <form method="post">
+
+         {% csrf_token %}
+
+         {{ form.as_p }}
+
+         <button type="submit">Guardar</button>
+
+     </form>
+
+   - Para Buscar/Filtrar:
+
+     <form method="get">
+
+         {{ form.as_p }}
+
+         <button type="submit">Filtrar</button>
+
+     </form>

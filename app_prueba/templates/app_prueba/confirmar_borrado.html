@@ -1,0 +1,11 @@
+{% extends 'app_prueba/base.html' %}
+
+{% block content %}
+<h2>Eliminar Registro</h2>
+<p>¿Seguro que quieres borrar <strong>{{ registro.nombre }}</strong>?</p>
+<form method="post">
+    {% csrf_token %}
+    <button type="submit">Sí, borrar</button>
+    <a href="{% url 'lista_registros' %}">No, volver</a>
+</form>
+{% endblock %}

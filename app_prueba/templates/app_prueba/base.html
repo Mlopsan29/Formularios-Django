@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Plantilla Examen</title>
+</head>
+
+<body>
+    <header>
+        <nav>
+            <a href="{% url 'lista_registros' %}">Inicio / Buscar</a> |
+            <a href="{% url 'crear_registro' %}">Crear Nuevo</a> |
+            <span>Usuario: <strong>{{ request.user.username }}</strong></span>
+        </nav>
+        <hr>
+    </header>
+
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer>
+        <hr>
+        <p>Pie de página - Examen Django</p>
+    </footer>
+</body>
+
+</html>

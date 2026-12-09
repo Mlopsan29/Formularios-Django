@@ -1,0 +1,17 @@
+# Entorno virtual (NUNCA subir a GitHub)
+myvenv/
+venv/
+
+# Archivos compilados de Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Base de datos local (tienes los datos a salvo en fixtures/datos_iniciales.json)
+db.sqlite3
+
+# Configuración local de editores y sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
